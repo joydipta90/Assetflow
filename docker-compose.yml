@@ -1,0 +1,33 @@
+services:
+  assetflow:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: assetflow
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      DATABASE_URL: file:/app/storage/database/assetflow.db
+      STORAGE_DIR: /app/storage
+      UPLOADS_DIR: /app/storage/uploads
+      BACKUPS_DIR: /app/storage/backups
+      SESSION_SECRET: ${SESSION_SECRET:-replace-this-secret-in-production-env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      MAX_LOGO_SIZE_MB: ${MAX_LOGO_SIZE_MB:-5}
+      MAX_ATTACHMENT_SIZE_MB: ${MAX_ATTACHMENT_SIZE_MB:-10}
+    volumes:
+      - ./storage/database:/app/storage/database
+      - ./storage/uploads:/app/storage/uploads
+      - ./storage/backups:/app/storage/backups
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/system/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
