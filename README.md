@@ -46,9 +46,61 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Open `http://localhost:3000` in your browser. On first launch, AssetFlow automatically launches the **First-Time Setup Wizard**.
+Open `http://localhost:3000` (or the `PORT` you set in `.env`) in your browser. On first launch, AssetFlow automatically launches the **First-Time Setup Wizard**.
 
 > **Persistent Data**: SQLite database files, uploaded assets/logos/attachments, and backups are persisted under `./storage/database`, `./storage/uploads`, and `./storage/backups` via Docker volumes. Rebuilding or restarting containers never deletes data.
+
+---
+
+## First-Time Setup Wizard
+
+On a fresh database, AssetFlow redirects automatically to `/setup` instead of the login screen:
+
+1. **Step 1 — Organization Configuration**
+   - Enter Organization Name, Short Name, Contact Email (optional), Timezone, Date/Time Format, and Description.
+   - Optionally upload a PNG/JPG/WebP/GIF organization logo (displayed across the sidebar, login page, and extension).
+2. **Step 2 — Initial Super Administrator**
+   - Create the first **Super Admin** account (Full Name, Username, Email, Password min 8 characters).
+   - No default credentials exist anywhere in the codebase.
+3. **Step 3 — Application Configuration**
+   - Set Application Name, Session Timeout, Max Concurrent Sessions per User, Default Supervisor Monitoring Mode (`RESTRICTED` or `GLOBAL`), Notification Preferences, and whether to include the 11 default IT asset categories.
+4. **Step 4 — Review & Finish**
+   - Saves configuration atomically to SQLite, permanently locks setup routes, signs you in, and redirects to the Admin Dashboard.
+
+> Organization branding, workflow rules, messaging policies, and security settings can all be modified later under **Settings**.
+
+---
+
+## How to Use AssetFlow
+
+### For Super Admins & Admins
+1. **Set Up Structure (`Organization`)**: Create Departments, Teams/Groups, Office Locations, and customize Asset Categories (each category has a short prefix like `LT` or `MN` used to auto-generate Asset IDs such as `LT-0001`).
+2. **Create Users & Scopes (`Users & Scopes`)**:
+   - Add Employees, Supervisors/TLs, and Admins (only Super Admin can create Admins or customize individual Admin permission overrides via the lock icon).
+   - Assign each employee's Department, Team, and Supervisor.
+   - Click the shield icon on any **Supervisor** to choose **Global Monitoring** (all employees & assets), **Restricted Group Monitoring** (multiple assigned teams/departments + direct reports), or **Disabled**.
+3. **Manage Assets (`Assets`)**:
+   - Click **Register Asset** (leave Asset ID blank to auto-generate, or enter a custom unique ID).
+   - Upload photos/attachments, update statuses (`Available`, `Reserved`, `Assigned`, `Pending Return`, `Under Maintenance`, `Damaged`, `Retired`), log maintenance records, or directly **Assign / Reassign / Confirm Return** from an asset's detail page.
+4. **Process Requests & Handovers (`Requests → Admin Allocation Queue`)**:
+   - Review supervisor-approved requests, click **Approve** (marks available assets as `Reserved`), and once the device is physically handed over click **Confirm Handover**.
+   - Reassignment handovers atomically close the previous employee's deployment record, create a linked new deployment, preserve the full history, and notify both employees.
+5. **Configure Messaging & Policies (`Settings`)**:
+   - Toggle live chat rules (`Employee-to-Employee`, `TL-to-TL`, `TL-to-Admin`, `Employee-to-Admin`, `Employee-to-TL`, Group Chats, Attachments, Max Attachment MB).
+   - Create and download hot SQLite backups under **Settings → Backups & Retention** or run data retention cleanup.
+6. **Monitor & Report (`Deployments`, `Reports`, `Audit Logs`)**:
+   - Track exact assignment durations (years/months/days), preview 6 built-in reports, export **CSV** or **Excel (`.xlsx`)**, and review the immutable system audit trail.
+
+### For Supervisors / Team Leaders
+1. **Dashboard & Deployments**: View active deployments and asset usage duration within your assigned visibility scope (`Global` or `Restricted`).
+2. **Approve Requests (`Requests → Supervisor Queue`)**: Open pending requests from your team, review the asset and reason, and **Approve** or **Reject** with an optional comment. *Approving forwards the request to Admin — ownership never changes until Admin confirms physical handover.*
+3. **Messages**: Chat with employees in your scope, Admins, and other supervisors (if enabled by policy).
+
+### For Employees
+1. **Browse & Request an Available Asset (`Assets`)**: Filter by status (`Available`), search by name/brand/category, click **Request**, enter your reason and priority, and submit.
+2. **Request Reassignment of a Deployed Asset**: Open an already-assigned asset to view non-private status info (holder name, department if enabled, deployment duration) and click **Request Reassignment** with a reason.
+3. **Track Requests & Assets (`Requests`, `Dashboard`)**: Monitor request timelines (`Pending Supervisor` → `Pending Admin` → `Allocation in Progress` → `Completed`), view equipment currently assigned to you, or request a return.
+4. **Messages**: Communicate directly with your assigned supervisor and IT Admins (employee-to-employee messaging is disabled unless enabled by Admin).
 
 ---
 
@@ -118,7 +170,28 @@ npm run build
 - **Firefox**: Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on...** → select `browser-extension/build/firefox/manifest.json`.
 - Packaged archives are generated at `browser-extension/build/assetflow-chromium.zip` and `browser-extension/build/assetflow-firefox.zip`.
 
+### How to Use the Browser Extension
+
+1. **Connect to Server**: Click the **AssetFlow Companion** toolbar icon, enter your server URL (e.g. `https://assetflow.company.com` or `http://localhost:3100`), click **Connect to Server**, and approve the browser host permission prompt for that origin.
+2. **Sign In**: Enter your existing AssetFlow username/email and password. Optionally enable **Remember login (30 days)**.
+3. **Use Role Tabs**:
+   - **Home**: Role-specific stats, quick actions, and deep links to the web portal.
+   - **Assets**: Switch between `My Assets`, `Available`, and `All`; search and submit **Request** or **Reassignment** forms inline.
+   - **Approvals / Requests**: Employees track request status; Supervisors/Admins review and **Approve / Reject** pending requests with optional comments.
+   - **Chat**: View unread counts, start authorized direct conversations, read threads, and reply inline.
+   - **Bell Icon (Notifications)**: View alerts, mark read/all read, or click to open the related item in AssetFlow.
+4. **Change Server or Preferences**: Click the **gear icon** to open Extension Settings, change the AssetFlow Server URL (automatically clears old credentials and resets badges), toggle browser notifications, switch Light/Dark/System theme, or sign out.
+
 See [browser-extension/README.md](browser-extension/README.md) for full details.
+
+---
+
+## Troubleshooting
+
+- **Port `3000` already in use**: Set `PORT=3100` (or another free port) and `APP_URL=http://localhost:3100` in `.env`, then run `docker compose up -d`.
+- **Serving behind HTTPS reverse proxy**: Set `COOKIE_SECURE=true`, `TRUST_PROXY=1`, and `APP_URL=https://assetflow.company.com` in `.env` (see [docker/nginx.conf](docker/nginx.conf)).
+- **Extension says server unreachable**: Confirm the URL includes `http://` or `https://`, no trailing `/api`, and that `<server-url>/api/extension/health` returns JSON with `"extensionCompatible": true`.
+- **Locked out of Admin account**: Use the CLI recovery command under *Common Operations → Emergency Admin Recovery* above.
 
 ---
 
