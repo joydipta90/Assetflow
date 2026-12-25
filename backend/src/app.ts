@@ -21,6 +21,7 @@ import notificationRoutes from './modules/notifications/notificationRoutes';
 import auditRoutes from './modules/audit/auditRoutes';
 import reportRoutes from './modules/reports/reportRoutes';
 import systemRoutes from './modules/system/systemRoutes';
+import extensionRoutes from './modules/extension/extensionRoutes';
 
 export function createApp() {
   const app = express();
@@ -50,8 +51,21 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: env.isProd ? [env.appUrl] : true,
+      origin: (origin, cb) => {
+        if (!origin) return cb(null, true);
+        if (
+          origin.startsWith('chrome-extension://') ||
+          origin.startsWith('moz-extension://') ||
+          origin.startsWith('ms-browser-extension://')
+        ) {
+          return cb(null, true);
+        }
+        if (!env.isProd || origin === env.appUrl) return cb(null, true);
+        return cb(null, false);
+      },
       credentials: true,
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     })
   );
 
@@ -77,6 +91,7 @@ export function createApp() {
     });
     app.use('/api', apiLimiter);
     app.use('/api/auth/login', authLimiter);
+    app.use('/api/extension/auth/login', authLimiter);
   }
 
   // Attach user session + verify CSRF token on mutating calls
@@ -123,6 +138,7 @@ export function createApp() {
   app.use('/api/audit', auditRoutes);
   app.use('/api/reports', reportRoutes);
   app.use('/api/system', systemRoutes);
+  app.use('/api/extension', extensionRoutes);
 
   // Unknown API route
   app.use('/api/*', (_req, res) => {

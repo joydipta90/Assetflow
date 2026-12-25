@@ -98,6 +98,30 @@ See [docs/BACKUP_AND_RESTORE.md](docs/BACKUP_AND_RESTORE.md).
 
 ---
 
+## Browser Extension — AssetFlow Companion
+
+AssetFlow includes a lightweight, cross-browser extension under [`browser-extension/`](browser-extension/) supporting **Google Chrome**, **Chromium**, **Microsoft Edge**, and **Mozilla Firefox**.
+
+- **Dynamic Server Connection**: Enter any self-hosted AssetFlow URL (HTTPS domain or local IP). Origin host permissions are requested strictly for the configured server.
+- **Token Security**: Short-lived access tokens + rotating refresh tokens stored in `browser.storage.local` (never `localStorage` or plaintext passwords). Changing the server URL wipes credentials immediately.
+- **Role-Aware Popup**: Quick access to My Assets, Available Assets, Requests, Reassignment Requests, Supervisor Approvals (respecting monitoring scope), Team Overview, Quick Chat (respecting messaging policy), and native browser notifications with icon badge counts.
+
+### Build & Install
+
+```bash
+cd browser-extension
+npm install
+npm run build
+```
+
+- **Chrome / Edge / Chromium**: Open `chrome://extensions` (or `edge://extensions`) → enable **Developer mode** → **Load unpacked** → select `browser-extension/build/chromium`.
+- **Firefox**: Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on...** → select `browser-extension/build/firefox/manifest.json`.
+- Packaged archives are generated at `browser-extension/build/assetflow-chromium.zip` and `browser-extension/build/assetflow-firefox.zip`.
+
+See [browser-extension/README.md](browser-extension/README.md) for full details.
+
+---
+
 ## Documentation
 
 - [Architecture & Design](docs/ARCHITECTURE.md)

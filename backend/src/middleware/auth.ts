@@ -144,8 +144,64 @@ export function clearAuthCookies(res: Response): void {
   res.clearCookie(CSRF_COOKIE_NAME, { path: '/' });
 }
 
+export async function validateBearerAccessToken(rawToken: string): Promise<{
+  user: AuthUser;
+  session: { id: string; csrfToken: string; expiresAt: Date };
+} | null> {
+  if (!rawToken) return null;
+  const tokenHash = hashToken(rawToken);
+  const session = await prisma.session.findUnique({
+    where: { tokenHash },
+  });
+  if (!session || session.authType !== 'EXTENSION') return null;
+
+  if (session.expiresAt.getTime() <= Date.now()) {
+    return null;
+  }
+
+  const user = await loadAuthUserById(session.userId);
+  if (!user) {
+    await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
+    return null;
+  }
+
+  if (Date.now() - session.lastActiveAt.getTime() > 60_000) {
+    await prisma.session
+      .update({
+        where: { id: session.id },
+        data: { lastActiveAt: new Date() },
+      })
+      .catch(() => {});
+  }
+
+  return {
+    user,
+    session: {
+      id: session.id,
+      csrfToken: session.csrfToken,
+      expiresAt: session.expiresAt,
+    },
+  };
+}
+
 export async function attachSession(req: Request, _res: Response, next: NextFunction): Promise<void> {
   try {
+    // 1. Check Authorization: Bearer <token> (browser extension / API tokens)
+    const authHeader = req.headers.authorization;
+    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+      const bearer = authHeader.slice(7).trim();
+      if (bearer.length > 0) {
+        const result = await validateBearerAccessToken(bearer);
+        if (result) {
+          req.user = result.user;
+          req.sessionRecord = result.session;
+          (req as Request & { authViaBearer?: boolean }).authViaBearer = true;
+        }
+      }
+      return next();
+    }
+
+    // 2. Fallback to httpOnly session cookie (web portal)
     const token = req.cookies?.[SESSION_COOKIE_NAME];
     if (typeof token === 'string' && token.length > 0) {
       const result = await validateSessionToken(token);
@@ -170,6 +226,9 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
 export function verifyCsrf(req: Request, _res: Response, next: NextFunction): void {
   const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
   if (safeMethods.has(req.method)) return next();
+
+  // Bearer token auth is immune to ambient-cookie CSRF
+  if ((req as Request & { authViaBearer?: boolean }).authViaBearer) return next();
 
   // Only enforce CSRF token match when authenticated with session cookie
   if (!req.sessionRecord) return next();

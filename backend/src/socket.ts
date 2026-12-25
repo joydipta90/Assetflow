@@ -1,7 +1,7 @@
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { SESSION_COOKIE_NAME, env } from './config/env';
-import { validateSessionToken } from './middleware/auth';
+import { validateBearerAccessToken, validateSessionToken } from './middleware/auth';
 import { prisma } from './db/prisma';
 import { setSocketIO } from './modules/notifications/notificationService';
 import type { AuthUser } from './types/express';
@@ -40,15 +40,34 @@ function parseCookieHeader(header?: string): Record<string, string> {
 export function initSocketIO(httpServer: HttpServer): SocketIOServer {
   const io = new SocketIOServer(httpServer, {
     cors: {
-      origin: env.isProd ? [env.appUrl] : true,
+      origin: (origin, cb) => {
+        if (!origin) return cb(null, true);
+        if (
+          origin.startsWith('chrome-extension://') ||
+          origin.startsWith('moz-extension://') ||
+          origin.startsWith('ms-browser-extension://')
+        ) {
+          return cb(null, true);
+        }
+        if (!env.isProd || origin === env.appUrl) return cb(null, true);
+        return cb(new Error('Origin not allowed'));
+      },
       credentials: true,
     },
     transports: ['websocket', 'polling'],
   });
 
-  // Authenticate every Socket.IO connection using the httpOnly session cookie
+  // Authenticate every Socket.IO connection using Bearer access token OR httpOnly session cookie
   io.use(async (socket, next) => {
     try {
+      const handshakeAuthToken = socket.handshake.auth?.token;
+      if (typeof handshakeAuthToken === 'string' && handshakeAuthToken.length > 0) {
+        const sessionData = await validateBearerAccessToken(handshakeAuthToken);
+        if (!sessionData) return next(new Error('Invalid or expired extension token'));
+        (socket as AuthenticatedSocket).data.user = sessionData.user;
+        return next();
+      }
+
       const cookies = parseCookieHeader(socket.handshake.headers.cookie);
       const token = cookies[SESSION_COOKIE_NAME];
       if (!token) return next(new Error('Authentication required'));
